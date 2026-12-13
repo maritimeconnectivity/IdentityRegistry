@@ -83,6 +83,36 @@ class MrnUtilsTests {
     }
 
     @Test
+    void validateEntityMrnRejectsOrgPrefixCollision() {
+        assertFalse("Prefix-colliding org must not match",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:vessel:idp1:dma-dk:patrol1", "urn:mrn:mcp:org:idp1:dma"));
+        assertFalse("Prefix-colliding org with digits must not match",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:user:idp1:dma2:alice", "urn:mrn:mcp:org:idp1:dma"));
+    }
+
+    @Test
+    void validateEntityMrnEscapesRegexMetacharacters() {
+        assertFalse("Dot in org MRN must be matched literally",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:service:idp1:dma-dk:s124", "urn:mrn:mcp:org:idp1:dma.dk"));
+        assertTrue("Exact DNS-style org MRN must still match",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:service:idp1:dma.dk:s124", "urn:mrn:mcp:org:idp1:dma.dk"));
+        assertFalse("Single-dot org MRN must not match other orgs",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:service:idp1:uscg:navwarn", "urn:mrn:mcp:org:idp1:."));
+        assertTrue("Unbalanced parenthesis in org MRN must not throw PatternSyntaxException",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:service:idp1:org(1:s1", "urn:mrn:mcp:org:idp1:org(1"));
+    }
+
+    @Test
+    void validateEntityMrnRejectsTrailingColonAndNulls() {
+        assertFalse("Trailing colon without entity suffix must be rejected",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:service:idp1:dma:", "urn:mrn:mcp:org:idp1:dma"));
+        assertFalse("Null entity MRN must be rejected",
+                mrnUtil.entityMrnCorrespondsToOrgMrn(null, "urn:mrn:mcp:org:idp1:dma"));
+        assertFalse("Null org MRN must be rejected",
+                mrnUtil.entityMrnCorrespondsToOrgMrn("urn:mrn:mcp:service:idp1:dma:s1", null));
+    }
+
+    @Test
     void validatingServiceInstanceMRN1() throws InvalidMrnException {
         String userMrn = "urn:mrn:mcp:service:idp1:dma:instance:nw-nm-design:nw-nm-prod";
         boolean ret = mrnUtil.validateMCPMrn(userMrn);

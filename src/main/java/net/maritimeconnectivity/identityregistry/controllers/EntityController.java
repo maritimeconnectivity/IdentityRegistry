@@ -231,7 +231,11 @@ public abstract class EntityController<T extends EntityModel> extends BaseContro
             if (entity.getIdOrganization().equals(org.getId())) {
                 Certificate certificate = this.certificateService.getCertificateBySerialNumber(serialNumber);
                 if (certificate != null) {
-                    return new ResponseEntity<>(certificate, HttpStatus.OK);
+                    T certEntity = getCertEntity(certificate);
+                    if (certEntity != null && certEntity.getId().equals(entity.getId())) {
+                        return new ResponseEntity<>(certificate, HttpStatus.OK);
+                    }
+                    throw new McpBasicRestException(HttpStatus.FORBIDDEN, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
                 }
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.CERTIFICATE_NOT_FOUND, request.getServletPath());
             }
@@ -255,7 +259,9 @@ public abstract class EntityController<T extends EntityModel> extends BaseContro
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
 
-            EntityModel entity = this.entityService.getByMrn(entityMrn);
+            EntityModel entity = (this.entityService instanceof ServiceService serviceService)
+                    ? serviceService.getByMrnNoFilter(entityMrn)
+                    : this.entityService.getByMrn(entityMrn);
             if (entity == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }

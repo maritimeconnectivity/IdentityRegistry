@@ -400,7 +400,7 @@ class ServiceControllerTests {
         JwtAuthenticationToken auth = TokenGenerator.generateKeycloakToken("urn:mrn:mcp:user:idp1:dma:user", "urn:mrn:mcp:org:idp1:dma", "ROLE_SERVICE_ADMIN", "");
         // Setup mock returns
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
-        given(this.serviceService.getByMrn("urn:mrn:mcp:service:idp1:dma:instance:nw-nm:0.3.4")).willReturn(service);
+        given(this.serviceService.getByMrnNoFilter("urn:mrn:mcp:service:idp1:dma:instance:nw-nm:0.3.4")).willReturn(service);
         when(org.getId()).thenReturn(1L);
         try {
             mvc.perform(put("/oidc/api/org/urn:mrn:mcp:org:idp1:dma/service/urn:mrn:mcp:service:idp1:dma:instance:nw-nm:0.3.4").with(authentication(auth))
@@ -446,7 +446,7 @@ class ServiceControllerTests {
         // Setup mock returns
         given(this.organizationService.getOrganizationByMrn("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
-        given(this.serviceService.getByMrn("urn:mrn:mcp:service:idp1:dma:instance:nw-nm:0.3.4")).willReturn(service);
+        given(this.serviceService.getByMrnNoFilter("urn:mrn:mcp:service:idp1:dma:instance:nw-nm:0.3.4")).willReturn(service);
         when(org.getId()).thenReturn(1L);
         try {
             given(this.keycloakAU.getClientJbossXml("urn:mrn:mcp:service:idp1:dma:instance:nw-nm:0.3.4")).willReturn("<secure-deployment name=\"WAR MODULE NAME.war\"><realm>MaritimeCloud</realm>...</secure-deployment>");
@@ -490,7 +490,7 @@ class ServiceControllerTests {
         // Setup mock returns
         given(this.organizationService.getOrganizationByMrn("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
-        given(this.serviceService.getServiceByMrnAndVersion("urn:mrn:mcp:service:idp1:dma:instance:nw-nm", "0.3.4")).willReturn(service);
+        given(this.serviceService.getServiceByMrnAndVersionNoFilter("urn:mrn:mcp:service:idp1:dma:instance:nw-nm", "0.3.4")).willReturn(service);
         when(org.getId()).thenReturn(1L);
         try {
             mvc.perform(get("/oidc/api/org/urn:mrn:mcp:org:idp1:dma/service/urn:mrn:mcp:service:idp1:dma:instance:nw-nm/0.3.4/jbossxml").with(authentication(auth))
@@ -535,7 +535,7 @@ class ServiceControllerTests {
         JwtAuthenticationToken auth = TokenGenerator.generateKeycloakToken("urn:mrn:mcp:user:idp1:dma:user", "urn:mrn:mcp:org:idp1:dma", "ROLE_SERVICE_ADMIN", "");
         // Setup mock returns
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
-        given(this.serviceService.getByMrn("urn:mrn:mcp:service:idp1:dma:instance:nw-nm")).willReturn(oldService);
+        given(this.serviceService.getByMrnNoFilter("urn:mrn:mcp:service:idp1:dma:instance:nw-nm")).willReturn(oldService);
         when(org.getId()).thenReturn(1L);
         try {
             mvc.perform(put("/oidc/api/org/urn:mrn:mcp:org:idp1:dma/service/urn:mrn:mcp:service:idp1:dma:instance:nw-nm").with(authentication(auth))
@@ -587,7 +587,7 @@ class ServiceControllerTests {
         JwtAuthenticationToken auth = TokenGenerator.generateKeycloakToken("urn:mrn:mcp:user:idp1:dma:user", "urn:mrn:mcp:org:idp1:dma", "ROLE_SERVICE_ADMIN", "");
         // Setup mock returns
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
-        given(this.serviceService.getByMrn("urn:mrn:mcp:service:idp1:dma:instance:nw-nm")).willReturn(oldService);
+        given(this.serviceService.getByMrnNoFilter("urn:mrn:mcp:service:idp1:dma:instance:nw-nm")).willReturn(oldService);
         when(org.getId()).thenReturn(1L);
         try {
             MvcResult result = mvc.perform(put("/oidc/api/org/urn:mrn:mcp:org:idp1:dma/service/urn:mrn:mcp:service:idp1:dma:instance:nw-nm").with(authentication(auth))
@@ -684,7 +684,7 @@ class ServiceControllerTests {
         JwtAuthenticationToken auth = TokenGenerator.generateKeycloakToken("urn:mrn:mcp:user:idp1:dma:user", "urn:mrn:mcp:org:idp1:dma", "ROLE_SERVICE_ADMIN", "");
         // Setup mock returns
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
-        given(this.serviceService.getByMrn("urn:mrn:mcp:service:idp1:dma:instance:nw-nm")).willReturn(oldService);
+        given(this.serviceService.getByMrnNoFilter("urn:mrn:mcp:service:idp1:dma:instance:nw-nm")).willReturn(oldService);
         when(org.getId()).thenReturn(1L);
         try {
             mvc.perform(put("/oidc/api/org/urn:mrn:mcp:org:idp1:dma/service/urn:mrn:mcp:service:idp1:dma:instance:nw-nm").with(authentication(auth))
@@ -761,7 +761,7 @@ class ServiceControllerTests {
         given(this.organizationService.getOrganizationByMrn("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         when(org.getId()).thenReturn(1L);
-        given(this.serviceService.getServiceByMrnAndVersion(service.getMrn(), service.getInstanceVersion())).willReturn(service);
+        given(this.serviceService.getServiceByMrnAndVersionNoFilter(service.getMrn(), service.getInstanceVersion())).willReturn(service);
 
         ServicePatch servicePatch = new ServicePatch();
         servicePatch.setMrn(service.getMrn() + ":" + service.getInstanceVersion());
@@ -807,7 +807,7 @@ class ServiceControllerTests {
         given(this.organizationService.getOrganizationByMrn("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         when(org.getId()).thenReturn(1L);
-        given(this.serviceService.getServiceByMrnAndVersion(service.getMrn(), service.getInstanceVersion())).willReturn(service);
+        given(this.serviceService.getServiceByMrnAndVersionNoFilter(service.getMrn(), service.getInstanceVersion())).willReturn(service);
 
         ServicePatch servicePatch = new ServicePatch();
         servicePatch.setMrn(service.getMrn());
@@ -853,7 +853,7 @@ class ServiceControllerTests {
         given(this.organizationService.getOrganizationByMrn("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         when(org.getId()).thenReturn(1L);
-        given(this.serviceService.getServiceByMrnAndVersion(service.getMrn(), service.getInstanceVersion())).willReturn(service);
+        given(this.serviceService.getServiceByMrnAndVersionNoFilter(service.getMrn(), service.getInstanceVersion())).willReturn(service);
 
         String newMrn = "urn:mrn:mcp:entity:idp1:dma:instance:nw-nm";
         // For whatever reason there is already an organization that is using the new MRN
@@ -901,12 +901,12 @@ class ServiceControllerTests {
         given(this.organizationService.getOrganizationByMrn("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         given(this.organizationService.getOrganizationByMrnNoFilter("urn:mrn:mcp:org:idp1:dma")).willReturn(org);
         when(org.getId()).thenReturn(1L);
-        given(this.serviceService.getServiceByMrnAndVersion(service.getMrn(), service.getInstanceVersion())).willReturn(service);
+        given(this.serviceService.getServiceByMrnAndVersionNoFilter(service.getMrn(), service.getInstanceVersion())).willReturn(service);
 
         String newMrn = "urn:mrn:mcp:entity:idp1:dma:instance:nw-nm";
         // For whatever reason there is already another service that is using the new MRN
         given(this.serviceService.existsByMrn(newMrn)).willReturn(true);
-        given(this.serviceService.getServiceByMrnAndVersion(newMrn, null)).willReturn(new Service());
+        given(this.serviceService.getServiceByMrnAndVersionNoFilter(newMrn, null)).willReturn(new Service());
 
         ServicePatch servicePatch = new ServicePatch();
         servicePatch.setMrn(newMrn);

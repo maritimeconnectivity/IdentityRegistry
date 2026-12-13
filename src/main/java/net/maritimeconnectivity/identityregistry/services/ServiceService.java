@@ -21,14 +21,23 @@ import net.maritimeconnectivity.identityregistry.model.database.entities.Service
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface ServiceService extends EntityService<Service> {
     Service getServiceByMrnAndVersion(String mrn, String version);
 
+    Service getServiceByMrnAndVersionNoFilter(String mrn, String version);
+
     Page<Service> getServicesByMrnPrefix(String mrn, Pageable pageable);
+
+    Page<Service> getServicesByMrnPrefix(Long orgId, String mrn, Pageable pageable);
 
     List<Service> getServicesByMrnPrefix(String mrn);
 
     Service getNewestServiceByMrnPrefix(String mrn);
+
+    Service getNewestServiceByMrnPrefix(Long orgId, String mrn);
+
+    void filterServices(Collection<Service> services);
 }

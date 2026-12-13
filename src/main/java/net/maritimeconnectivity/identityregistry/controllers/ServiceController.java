@@ -97,6 +97,9 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(input.getMrn(), org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
+            if (!mrnUtil.isEntityTypeValid(input)) {
+                throw new McpBasicRestException(HttpStatus.BAD_REQUEST, "The entity type in the MRN does not match type of the entity being created.", request.getServletPath());
+            }
             if (existsByMrnUtil.isMrnAlreadyUsed(input.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.CONFLICT, MCPIdRegConstants.ENTITY_WITH_MRN_ALREADY_EXISTS, request.getServletPath());
             }
@@ -176,11 +179,11 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Page<Service> services = ((ServiceService) this.entityService).getServicesByMrnPrefix(serviceMrn, pageable);
+            Page<Service> services = ((ServiceService) this.entityService).getServicesByMrnPrefix(org.getId(), serviceMrn, pageable);
             if (services == null || !services.hasContent()) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
-            if (services.iterator().next().getIdOrganization().equals(org.getId())) {
+            if (services.stream().allMatch(s -> org.getId().equals(s.getIdOrganization()))) {
                 return services;
             }
             throw new McpBasicRestException(HttpStatus.FORBIDDEN, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
@@ -216,11 +219,14 @@ public class ServiceController extends EntityController<Service> {
             // Start by checking whether we have a direct match on the MRN
             Service service = entityService.getByMrn(serviceMrn);
             if (service != null) {
-                return ResponseEntity.ok(service);
+                if (service.getIdOrganization().equals(org.getId())) {
+                    return ResponseEntity.ok(service);
+                }
+                throw new McpBasicRestException(HttpStatus.FORBIDDEN, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
 
-            // Else, check if there are any services that have the MRN as prefix of their MRN and return the latest that was created
-            service = ((ServiceService) entityService).getNewestServiceByMrnPrefix(serviceMrn);
+            // Else, check if there are any services owned by this org that have the MRN as prefix of their MRN and return the latest that was created
+            service = ((ServiceService) entityService).getNewestServiceByMrnPrefix(org.getId(), serviceMrn);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -294,7 +300,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = this.entityService.getByMrn(serviceMrn);
+            Service service = this.entityService.getByMrnNoFilter(serviceMrn);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -393,7 +399,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = this.entityService.getByMrn(serviceMrn);
+            Service service = this.entityService.getByMrnNoFilter(serviceMrn);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -434,7 +440,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersion(serviceMrn, version);
+            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(serviceMrn, version);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -561,7 +567,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = this.entityService.getByMrn(serviceMrn);
+            Service service = this.entityService.getByMrnNoFilter(serviceMrn);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -605,7 +611,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersion(serviceMrn, version);
+            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(serviceMrn, version);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -647,7 +653,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = this.entityService.getByMrn(serviceMrn);
+            Service service = this.entityService.getByMrnNoFilter(serviceMrn);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -694,7 +700,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersion(serviceMrn, version);
+            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(serviceMrn, version);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -738,7 +744,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = this.entityService.getByMrn(serviceMrn);
+            Service service = this.entityService.getByMrnNoFilter(serviceMrn);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -787,7 +793,7 @@ public class ServiceController extends EntityController<Service> {
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersion(serviceMrn, version);
+            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(serviceMrn, version);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
@@ -825,19 +831,19 @@ public class ServiceController extends EntityController<Service> {
     )
     @PreAuthorize("hasRole('SERVICE_ADMIN') and @accessControlUtil.hasAccessToOrg(#orgMrn, 'SERVICE_ADMIN')")
     public ResponseEntity<?> migrateServiceMrn(HttpServletRequest request, @PathVariable String orgMrn, @PathVariable String serviceMrn, @PathVariable String version, @Valid @RequestBody ServicePatch servicePatch) throws McpBasicRestException {
-        Organization org = this.organizationService.getOrganizationByMrn(orgMrn);
+        Organization org = this.organizationService.getOrganizationByMrnNoFilter(orgMrn);
         if (org != null) {
             // Check that the entity being queried belongs to the organization
             if (!mrnUtil.entityMrnCorrespondsToOrgMrn(serviceMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
-            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersion(serviceMrn, version);
+            Service service = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(serviceMrn, version);
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
             if (service.getIdOrganization().equals(org.getId()) && mrnUtil.entityMrnCorrespondsToOrgMrn(servicePatch.getMrn(), org.getMrn())) {
                 if (this.existsByMrnUtil.isMrnAlreadyUsed(servicePatch.getMrn())) {
-                    Service existingService = ((ServiceService) this.entityService).getServiceByMrnAndVersion(servicePatch.getMrn(), null);
+                    Service existingService = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(servicePatch.getMrn(), null);
                     if (existingService != null || !service.getMrn().equals(servicePatch.getMrn())) {
                         throw new McpBasicRestException(HttpStatus.CONFLICT, MCPIdRegConstants.ENTITY_WITH_MRN_ALREADY_EXISTS, request.getServletPath());
                     }
@@ -890,10 +896,16 @@ public class ServiceController extends EntityController<Service> {
     private void addVesselToServiceIfPresent(Service input, Organization org, HttpServletRequest request) throws McpBasicRestException {
         if (input.getVessel() != null) {
             String vesselMrn = input.getVessel().getMrn();
-            if (!mrnUtil.entityMrnCorrespondsToOrgMrn(vesselMrn, org.getMrn())) {
+            if (vesselMrn == null || !mrnUtil.entityMrnCorrespondsToOrgMrn(vesselMrn, org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
             Vessel vessel = this.vesselService.getByMrn(vesselMrn);
+            if (vessel == null) {
+                throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_NOT_FOUND, request.getServletPath());
+            }
+            if (!vessel.getIdOrganization().equals(org.getId())) {
+                throw new McpBasicRestException(HttpStatus.FORBIDDEN, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
+            }
             input.setVessel(vessel);
         }
     }

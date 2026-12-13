@@ -26,6 +26,7 @@ import net.maritimeconnectivity.identityregistry.model.database.Organization;
 import net.maritimeconnectivity.identityregistry.model.database.entities.Service;
 import net.maritimeconnectivity.identityregistry.model.database.entities.Vessel;
 import net.maritimeconnectivity.identityregistry.services.EntityService;
+import net.maritimeconnectivity.identityregistry.services.ServiceService;
 import net.maritimeconnectivity.identityregistry.utils.AttributesUtil;
 import net.maritimeconnectivity.identityregistry.utils.MCPIdRegConstants;
 import net.maritimeconnectivity.identityregistry.utils.ValidateUtil;
@@ -51,11 +52,14 @@ import jakarta.validation.Valid;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 public class VesselController extends EntityController<Vessel> {
 
     private static final String TYPE = "vessel";
+
+    private ServiceService serviceService;
 
     /**
      * Creates a new Vessel
@@ -133,7 +137,16 @@ public class VesselController extends EntityController<Vessel> {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
             Vessel vessel = this.entityService.getByMrn(vesselMrn);
-            Set<Service> services = vessel.getServices();
+            if (vessel == null) {
+                throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
+            }
+            if (!vessel.getIdOrganization().equals(org.getId())) {
+                throw new McpBasicRestException(HttpStatus.FORBIDDEN, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
+            }
+            Set<Service> services = vessel.getServices().stream()
+                    .filter(s -> org.getId().equals(s.getIdOrganization()))
+                    .collect(Collectors.toSet());
+            this.serviceService.filterServices(services);
             return new ResponseEntity<>(services, HttpStatus.OK);
         } else {
             throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ORG_NOT_FOUND, request.getServletPath());
@@ -245,5 +258,10 @@ public class VesselController extends EntityController<Vessel> {
     @Autowired
     public void setVesselService(EntityService<Vessel> vesselService) {
         this.entityService = vesselService;
+    }
+
+    @Autowired
+    public void setServiceService(ServiceService serviceService) {
+        this.serviceService = serviceService;
     }
 }

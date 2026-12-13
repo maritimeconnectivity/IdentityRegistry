@@ -58,25 +58,50 @@ public class MrnUtil {
     }
 
     public Pattern getOrgMrnPrefixPattern(String orgMrn) throws InvalidMrnException {
-        if (!mcpMrnPattern.matcher(orgMrn).matches()) {
+        if (orgMrn == null || !mcpMrnPattern.matcher(orgMrn).matches()) {
             throw new InvalidMrnException(MCPIdRegConstants.MRN_IS_NOT_VALID);
         }
-        String[] split = orgMrn.split(":");
-        split[3] = "(entity|mir|mms|msr|(device|org|user|vessel|service))";
-        String regex = String.join(":", split);
-        return Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+        String[] split = orgMrn.split(":", -1);
+        if (split.length < 6 || !(split[3].equalsIgnoreCase("org") || split[3].equalsIgnoreCase("entity"))) {
+            throw new InvalidMrnException(MCPIdRegConstants.MRN_IS_NOT_VALID);
+        }
+        StringBuilder regex = new StringBuilder("^urn:mrn:mcp:(entity|mir|mms|msr|device|org|user|vessel|service):");
+        for (int i = 4; i < split.length; i++) {
+            regex.append(Pattern.quote(split[i])).append(":");
+        }
+        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
     }
 
     public boolean entityMrnCorrespondsToOrgMrn(String entityMrn, String orgMrn) {
-        Pattern pattern;
-        try {
-            pattern = getOrgMrnPrefixPattern(orgMrn);
-        } catch (InvalidMrnException e) {
-            log.debug("Invalid MRN provided: {}", orgMrn);
+        if (entityMrn == null || orgMrn == null) {
             return false;
         }
-        String[] split = pattern.split(entityMrn);
-        return split.length == 2 && split[0].isEmpty();
+        if (!mcpMrnPattern.matcher(orgMrn).matches() || !mcpMrnPattern.matcher(entityMrn).matches()) {
+            log.debug("Invalid MRN provided: entity={}, org={}", entityMrn, orgMrn);
+            return false;
+        }
+        String[] orgParts = orgMrn.split(":", -1);
+        String[] entityParts = entityMrn.split(":", -1);
+        if (orgParts.length < 6 || entityParts.length <= orgParts.length) {
+            return false;
+        }
+        if (!(orgParts[3].equalsIgnoreCase("org") || orgParts[3].equalsIgnoreCase("entity"))) {
+            return false;
+        }
+        for (int i = 0; i < orgParts.length; i++) {
+            if (i == 3) {
+                continue;
+            }
+            if (!entityParts[i].equalsIgnoreCase(orgParts[i])) {
+                return false;
+            }
+        }
+        for (int i = orgParts.length; i < entityParts.length; i++) {
+            if (!entityParts[i].isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isNotMrnEmpty(String mrn) {
