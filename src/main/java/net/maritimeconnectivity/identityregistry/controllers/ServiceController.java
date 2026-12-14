@@ -94,7 +94,7 @@ public class ServiceController extends EntityController<Service> {
         Organization org = this.organizationService.getOrganizationByMrnNoFilter(orgMrn);
         if (org != null) {
             // Check that the entity being created belongs to the organization
-            if (!mrnUtil.entityMrnCorrespondsToOrgMrn(input.getMrn(), org.getMrn())) {
+            if (!entityMrnBelongsToOrgForRegistration(input.getMrn(), org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
             if (!mrnUtil.isEntityTypeValid(input)) {
@@ -841,7 +841,16 @@ public class ServiceController extends EntityController<Service> {
             if (service == null) {
                 throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ENTITY_NOT_FOUND, request.getServletPath());
             }
-            if (service.getIdOrganization().equals(org.getId()) && mrnUtil.entityMrnCorrespondsToOrgMrn(servicePatch.getMrn(), org.getMrn())) {
+            boolean targetMrnAllowed = servicePatch.getMrn() != null
+                    && (servicePatch.getMrn().equalsIgnoreCase(service.getMrn())
+                        ? mrnUtil.entityMrnCorrespondsToOrgMrn(servicePatch.getMrn(), org.getMrn())
+                        : entityMrnBelongsToOrgForRegistration(servicePatch.getMrn(), org.getMrn()));
+            if (service.getIdOrganization().equals(org.getId()) && targetMrnAllowed) {
+                Service candidate = new Service();
+                candidate.setMrn(servicePatch.getMrn());
+                if (!mrnUtil.isEntityTypeValid(candidate)) {
+                    throw new McpBasicRestException(HttpStatus.BAD_REQUEST, "The entity type in the MRN does not match type of the entity being created.", request.getServletPath());
+                }
                 if (this.existsByMrnUtil.isMrnAlreadyUsed(servicePatch.getMrn())) {
                     Service existingService = ((ServiceService) this.entityService).getServiceByMrnAndVersionNoFilter(servicePatch.getMrn(), null);
                     if (existingService != null || !service.getMrn().equals(servicePatch.getMrn())) {

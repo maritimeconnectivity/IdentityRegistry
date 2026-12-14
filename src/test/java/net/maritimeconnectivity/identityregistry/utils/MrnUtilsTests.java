@@ -113,6 +113,44 @@ class MrnUtilsTests {
     }
 
     @Test
+    void getMoreSpecificOrgMrnCandidatesDetectsNestedOrgPrefixes() {
+        java.util.List<String> exactChild = mrnUtil.getMoreSpecificOrgMrnCandidates(
+                "urn:mrn:mcp:vessel:idp1:org1:x", "urn:mrn:mcp:org:idp1:org1");
+        assertEquals("Single-level entity must still check exact-length child org collision", java.util.List.of(
+                "urn:mrn:mcp:org:idp1:org1:x",
+                "urn:mrn:mcp:entity:idp1:org1:x"), exactChild);
+
+        java.util.List<String> nested = mrnUtil.getMoreSpecificOrgMrnCandidates(
+                "urn:mrn:mcp:vessel:idp1:org1:TEST:x", "urn:mrn:mcp:org:idp1:org1");
+        assertEquals("Single nested child org candidates must match", java.util.List.of(
+                "urn:mrn:mcp:org:idp1:org1:test",
+                "urn:mrn:mcp:entity:idp1:org1:test",
+                "urn:mrn:mcp:org:idp1:org1:test:x",
+                "urn:mrn:mcp:entity:idp1:org1:test:x"), nested);
+
+        java.util.List<String> trailingColon = mrnUtil.getMoreSpecificOrgMrnCandidates(
+                "urn:mrn:mcp:vessel:idp1:org1:test:", "urn:mrn:mcp:org:idp1:org1");
+        assertEquals("Trailing-colon child namespace boundary must also produce child org candidates", java.util.List.of(
+                "urn:mrn:mcp:org:idp1:org1:test",
+                "urn:mrn:mcp:entity:idp1:org1:test",
+                "urn:mrn:mcp:org:idp1:org1:test:",
+                "urn:mrn:mcp:entity:idp1:org1:test:"), trailingColon);
+
+        java.util.List<String> multiNested = mrnUtil.getMoreSpecificOrgMrnCandidates(
+                "urn:mrn:mcp:service:idp1:org1:test:sub:s1", "urn:mrn:mcp:org:idp1:org1");
+        assertEquals("Multi-level nested child org candidates must match", java.util.List.of(
+                "urn:mrn:mcp:org:idp1:org1:test",
+                "urn:mrn:mcp:entity:idp1:org1:test",
+                "urn:mrn:mcp:org:idp1:org1:test:sub",
+                "urn:mrn:mcp:entity:idp1:org1:test:sub",
+                "urn:mrn:mcp:org:idp1:org1:test:sub:s1",
+                "urn:mrn:mcp:entity:idp1:org1:test:sub:s1"), multiNested);
+
+        assertTrue("Non-matching org MRN should return no candidates",
+                mrnUtil.getMoreSpecificOrgMrnCandidates("urn:mrn:mcp:vessel:idp1:org2:test:x", "urn:mrn:mcp:org:idp1:org1").isEmpty());
+    }
+
+    @Test
     void validatingServiceInstanceMRN1() throws InvalidMrnException {
         String userMrn = "urn:mrn:mcp:service:idp1:dma:instance:nw-nm-design:nw-nm-prod";
         boolean ret = mrnUtil.validateMCPMrn(userMrn);

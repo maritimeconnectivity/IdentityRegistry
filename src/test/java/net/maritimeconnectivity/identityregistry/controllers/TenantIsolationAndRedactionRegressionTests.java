@@ -65,6 +65,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -557,5 +558,233 @@ class TenantIsolationAndRedactionRegressionTests {
         MvcResult childPrefixRes = mvc.perform(get("/secom/v1/publicKey/urn:mrn:mcp:service:idp1:" + tag)).andReturn();
         assertEquals(200, childPrefixRes.getResponse().getStatus());
         assertTrue(childPrefixRes.getResponse().getContentAsString().contains("VALID_PREFIX_CERT"));
+    }
+
+    @Test
+    void test15_nestedOrgParentCannotRegisterEntitiesOrMigrateIntoApprovedChildOrgNamespace() throws Exception {
+        Organization parentOrg = createOrg("urn:mrn:mcp:org:idp1:nest" + tag, "Nested Parent Org");
+        createOrg("urn:mrn:mcp:org:idp1:nest" + tag + ":test", "Nested Child Org");
+        createOrg("urn:mrn:mcp:entity:idp1:nest" + tag + ":entchild", "Nested Entity Child Org");
+
+        Service parentVersionedSvc = new Service();
+        parentVersionedSvc.setMrn("urn:mrn:mcp:service:idp1:nest" + tag + ":legacy");
+        parentVersionedSvc.setName("Parent Legacy Service");
+        parentVersionedSvc.setIdOrganization(parentOrg.getId());
+        parentVersionedSvc.setCertificates(new HashSet<>());
+        parentVersionedSvc = serviceRepository.save(parentVersionedSvc);
+        jdbcTemplate.update("UPDATE services SET instance_version = ? WHERE id = ?", "1.0.0", parentVersionedSvc.getId());
+
+        Authentication parentAdmin = TokenGenerator.generateKeycloakToken(
+                "urn:mrn:mcp:user:idp1:nest" + tag + ":admin",
+                parentOrg.getMrn(),
+                "ROLE_ORG_ADMIN",
+                "");
+
+        // Vessel registration into child org namespace (exact, uppercase, multi-level, trailing-colon, exact-length child collision, entity-typed child org)
+        for (String targetMrn : new String[]{
+                "urn:mrn:mcp:vessel:idp1:nest" + tag + ":test:spoofed",
+                "urn:mrn:mcp:vessel:idp1:nest" + tag + ":TEST:spoofed-upper",
+                "urn:mrn:mcp:vessel:idp1:nest" + tag + ":test:sub:spoofed-deep",
+                "urn:mrn:mcp:vessel:idp1:nest" + tag + ":test:",
+                "urn:mrn:mcp:vessel:idp1:nest" + tag + ":test",
+                "urn:mrn:mcp:entity:idp1:nest" + tag + ":test",
+                "urn:mrn:mcp:vessel:idp1:nest" + tag + ":entchild:spoofed-ent"
+        }) {
+            String vesselJson = "{\"mrn\":\"" + targetMrn + "\",\"name\":\"Spoofed Vessel\"}";
+            MvcResult res = mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/vessel")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(vesselJson)
+                            .with(authentication(parentAdmin)))
+                    .andReturn();
+            assertEquals(400, res.getResponse().getStatus(),
+                    "Parent org must not register vessel under approved child org MRN: " + targetMrn);
+        }
+
+        // Device, MMS, Service, and User registrations into child org namespace
+        String deviceJson = "{\"mrn\":\"urn:mrn:mcp:device:idp1:nest" + tag + ":test:dev1\",\"name\":\"Spoofed Device\"}";
+        assertEquals(400, mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/device")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(deviceJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        String mmsJson = "{\"mrn\":\"urn:mrn:mcp:mms:idp1:nest" + tag + ":test:mms1\",\"name\":\"Spoofed MMS\",\"url\":\"https://mms.example\"}";
+        assertEquals(400, mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/mms")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mmsJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        String serviceJson = "{\"mrn\":\"urn:mrn:mcp:service:idp1:nest" + tag + ":test:svc1\",\"name\":\"Spoofed Service\"}";
+        assertEquals(400, mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/service")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(serviceJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        String userJson = "{\"mrn\":\"urn:mrn:mcp:user:idp1:nest" + tag + ":test:alice\",\"firstName\":\"Alice\",\"lastName\":\"Smith\",\"email\":\"alice@example.org\"}";
+        assertEquals(400, mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/user")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(userJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        // Service MRN migration into child org namespace must also be rejected
+        String migrateJson = "{\"mrn\":\"urn:mrn:mcp:service:idp1:nest" + tag + ":test:migrated\"}";
+        assertEquals(403, mvc.perform(patch("/oidc/api/org/" + parentOrg.getMrn() + "/service/" + parentVersionedSvc.getMrn() + "/1.0.0/migrate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(migrateJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+    }
+
+    @Test
+    void test16_nestedOrgChildCanRegisterOwnEntitiesAndUnapprovedOrgCannotBlockParent() throws Exception {
+        Organization parentOrg = createOrg("urn:mrn:mcp:org:idp1:nestok" + tag, "Nested OK Parent Org");
+        Organization childOrg = createOrg("urn:mrn:mcp:org:idp1:nestok" + tag + ":test", "Nested OK Child Org");
+
+        // Unapproved child org must NOT allow unauthenticated /api/org/apply callers to DoS the parent org's namespace
+        Organization unapprovedOrg = new Organization();
+        unapprovedOrg.setMrn("urn:mrn:mcp:org:idp1:nestok" + tag + ":pending");
+        unapprovedOrg.setName("Unapproved Pending Org");
+        unapprovedOrg.setEmail("pending@example.org");
+        unapprovedOrg.setUrl("https://pending.example.org");
+        unapprovedOrg.setAddress("Harbour Road 2");
+        unapprovedOrg.setCountry("Denmark");
+        unapprovedOrg.setApproved(false);
+        unapprovedOrg.setCertificateAuthority("urn:mrn:mcp:ca:idp1:mcp-idreg");
+        unapprovedOrg.setFederationType("test-idp");
+        unapprovedOrg.setIdentityProviderAttributes(new HashSet<>());
+        unapprovedOrg.setCertificates(new HashSet<>());
+        organizationRepository.save(unapprovedOrg);
+
+        Authentication childAdmin = TokenGenerator.generateKeycloakToken(
+                "urn:mrn:mcp:user:idp1:nestok" + tag + ":test:admin",
+                childOrg.getMrn(),
+                "ROLE_VESSEL_ADMIN",
+                "");
+        String childVesselJson = "{\"mrn\":\"urn:mrn:mcp:vessel:idp1:nestok" + tag + ":test:legit\",\"name\":\"Child Legit Vessel\"}";
+        assertEquals(201, mvc.perform(post("/oidc/api/org/" + childOrg.getMrn() + "/vessel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(childVesselJson)
+                        .with(authentication(childAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        Authentication parentAdmin = TokenGenerator.generateKeycloakToken(
+                "urn:mrn:mcp:user:idp1:nestok" + tag + ":admin",
+                parentOrg.getMrn(),
+                "ROLE_VESSEL_ADMIN",
+                "");
+        String parentSubVesselJson = "{\"mrn\":\"urn:mrn:mcp:vessel:idp1:nestok" + tag + ":fleet1:legit\",\"name\":\"Parent Sub-Namespace Vessel\"}";
+        assertEquals(201, mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/vessel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(parentSubVesselJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        String parentPendingVesselJson = "{\"mrn\":\"urn:mrn:mcp:vessel:idp1:nestok" + tag + ":pending:legit\",\"name\":\"Parent Unblocked Vessel\"}";
+        assertEquals(201, mvc.perform(post("/oidc/api/org/" + parentOrg.getMrn() + "/vessel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(parentPendingVesselJson)
+                        .with(authentication(parentAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        // Pre-existing legacy versioned service owned by parent under child prefix can still drop instanceVersion without changing MRN
+        Service legacyParentSvc = new Service();
+        legacyParentSvc.setMrn("urn:mrn:mcp:service:idp1:nestok" + tag + ":test:preexisting");
+        legacyParentSvc.setName("Preexisting Legacy Service");
+        legacyParentSvc.setIdOrganization(parentOrg.getId());
+        legacyParentSvc.setCertificates(new HashSet<>());
+        legacyParentSvc = serviceRepository.save(legacyParentSvc);
+        jdbcTemplate.update("UPDATE services SET instance_version = ? WHERE id = ?", "1.0.0", legacyParentSvc.getId());
+
+        Authentication parentSvcAdmin = TokenGenerator.generateKeycloakToken(
+                "urn:mrn:mcp:user:idp1:nestok" + tag + ":svcadmin",
+                parentOrg.getMrn(),
+                "ROLE_SERVICE_ADMIN",
+                "");
+        String sameMrnMigrateJson = "{\"mrn\":\"" + legacyParentSvc.getMrn() + "\"}";
+        assertEquals(204, mvc.perform(patch("/oidc/api/org/" + parentOrg.getMrn() + "/service/" + legacyParentSvc.getMrn() + "/1.0.0/migrate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sameMrnMigrateJson)
+                        .with(authentication(parentSvcAdmin)))
+                .andReturn().getResponse().getStatus());
+    }
+
+    @Test
+    void test17_userCreationAndServiceMigrationRejectMismatchedMrnEntityTypes() throws Exception {
+        Organization org = createOrg("urn:mrn:mcp:org:idp1:typechk" + tag, "Entity Type Check Org");
+        org.setFederationType("external-idp");
+        organizationRepository.save(org);
+
+        Authentication userAdmin = TokenGenerator.generateKeycloakToken(
+                "urn:mrn:mcp:user:idp1:typechk" + tag + ":uadmin",
+                org.getMrn(),
+                "ROLE_USER_ADMIN",
+                "");
+
+        // User creation with :vessel: or :org: MRN must be rejected with 400 before DB save or IdP check (405)
+        String vesselMrnUserJson = "{\"mrn\":\"urn:mrn:mcp:vessel:idp1:typechk" + tag + ":spoof\",\"firstName\":\"A\",\"lastName\":\"B\",\"email\":\"a@example.org\"}";
+        assertEquals(400, mvc.perform(post("/oidc/api/org/" + org.getMrn() + "/user")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(vesselMrnUserJson)
+                        .with(authentication(userAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        String orgMrnUserJson = "{\"mrn\":\"urn:mrn:mcp:org:idp1:typechk" + tag + ":spoof\",\"firstName\":\"A\",\"lastName\":\"B\",\"email\":\"a@example.org\"}";
+        assertEquals(400, mvc.perform(post("/oidc/api/org/" + org.getMrn() + "/user")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orgMrnUserJson)
+                        .with(authentication(userAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        // Valid :user: MRN passes entity-type validation (reaches external-idp 405 rather than 400)
+        String validUserJson = "{\"mrn\":\"urn:mrn:mcp:user:idp1:typechk" + tag + ":legit\",\"firstName\":\"A\",\"lastName\":\"B\",\"email\":\"a@example.org\"}";
+        assertEquals(405, mvc.perform(post("/oidc/api/org/" + org.getMrn() + "/user")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validUserJson)
+                        .with(authentication(userAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        // Service MRN migration must reject :vessel: / :org: target MRNs without mutating the stored service
+        Service svc = new Service();
+        svc.setMrn("urn:mrn:mcp:service:idp1:typechk" + tag + ":leg");
+        svc.setName("Legacy Service");
+        svc.setIdOrganization(org.getId());
+        svc.setCertificates(new HashSet<>());
+        svc = serviceRepository.save(svc);
+        jdbcTemplate.update("UPDATE services SET instance_version = ? WHERE id = ?", "1.0.0", svc.getId());
+
+        Authentication svcAdmin = TokenGenerator.generateKeycloakToken(
+                "urn:mrn:mcp:user:idp1:typechk" + tag + ":sadmin",
+                org.getMrn(),
+                "ROLE_SERVICE_ADMIN",
+                "");
+
+        String vesselTargetJson = "{\"mrn\":\"urn:mrn:mcp:vessel:idp1:typechk" + tag + ":hijack\"}";
+        assertEquals(400, mvc.perform(patch("/oidc/api/org/" + org.getMrn() + "/service/" + svc.getMrn() + "/1.0.0/migrate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(vesselTargetJson)
+                        .with(authentication(svcAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        String orgTargetJson = "{\"mrn\":\"urn:mrn:mcp:org:idp1:typechk" + tag + ":hijack\"}";
+        assertEquals(400, mvc.perform(patch("/oidc/api/org/" + org.getMrn() + "/service/" + svc.getMrn() + "/1.0.0/migrate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orgTargetJson)
+                        .with(authentication(svcAdmin)))
+                .andReturn().getResponse().getStatus());
+
+        // Confirm original service row was untouched and can still migrate cleanly to a valid :service: MRN
+        Service persisted = serviceRepository.findById(svc.getId()).orElseThrow();
+        assertEquals(svc.getMrn(), persisted.getMrn());
+        assertEquals("1.0.0", persisted.getInstanceVersion());
+
+        String validTargetJson = "{\"mrn\":\"urn:mrn:mcp:service:idp1:typechk" + tag + ":migrated\"}";
+        assertEquals(204, mvc.perform(patch("/oidc/api/org/" + org.getMrn() + "/service/" + svc.getMrn() + "/1.0.0/migrate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validTargetJson)
+                        .with(authentication(svcAdmin)))
+                .andReturn().getResponse().getStatus());
     }
 }

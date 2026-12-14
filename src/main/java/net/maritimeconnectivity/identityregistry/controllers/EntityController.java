@@ -61,6 +61,21 @@ public abstract class EntityController<T extends EntityModel> extends BaseContro
     protected ExistsByMrnUtil existsByMrnUtil;
 
     /**
+     * Checks that {@code entityMrn} corresponds to {@code orgMrn} and is not claimed by a more specific
+     * (longer) approved organization MRN (e.g. {@code org1:test} taking precedence over {@code org1}).
+     */
+    protected boolean entityMrnBelongsToOrgForRegistration(String entityMrn, String orgMrn) {
+        if (!mrnUtil.entityMrnCorrespondsToOrgMrn(entityMrn, orgMrn)) {
+            return false;
+        }
+        List<String> moreSpecificOrgMrns = mrnUtil.getMoreSpecificOrgMrnCandidates(entityMrn, orgMrn);
+        if (moreSpecificOrgMrns.isEmpty()) {
+            return true;
+        }
+        return !this.organizationService.existsApprovedByMrnIn(moreSpecificOrgMrns);
+    }
+
+    /**
      * Creates a new Entity
      *
      * @return a reply...
@@ -70,7 +85,7 @@ public abstract class EntityController<T extends EntityModel> extends BaseContro
         Organization org = this.organizationService.getOrganizationByMrnNoFilter(orgMrn);
         if (org != null) {
             // Check that the entity being created belongs to the organization
-            if (!mrnUtil.entityMrnCorrespondsToOrgMrn(input.getMrn(), org.getMrn())) {
+            if (!entityMrnBelongsToOrgForRegistration(input.getMrn(), org.getMrn())) {
                 throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
             }
             if (existsByMrnUtil.isMrnAlreadyUsed(input.getMrn())) {

@@ -31,7 +31,10 @@ import net.maritimeconnectivity.identityregistry.model.database.entities.Vessel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -102,6 +105,35 @@ public class MrnUtil {
             }
         }
         return false;
+    }
+
+    /**
+     * Returns all strictly longer candidate organization MRNs (both {@code org} and {@code entity} types,
+     * lowercased, bounded by the 255-character {@code organizations.mrn} column width) that claim either
+     * a prefix of {@code entityMrn} or its exact segment sequence.
+     */
+    public List<String> getMoreSpecificOrgMrnCandidates(String entityMrn, String orgMrn) {
+        if (!entityMrnCorrespondsToOrgMrn(entityMrn, orgMrn)) {
+            return List.of();
+        }
+        String[] orgParts = orgMrn.split(":", -1);
+        String[] entityParts = entityMrn.split(":", -1);
+        List<String> candidates = new ArrayList<>();
+        for (int end = orgParts.length + 1; end <= entityParts.length; end++) {
+            String suffix = String.join(":", Arrays.copyOfRange(entityParts, 4, end)).toLowerCase(Locale.ROOT);
+            String orgCandidate = "urn:mrn:mcp:org:" + suffix;
+            String entityCandidate = "urn:mrn:mcp:entity:" + suffix;
+            if (orgCandidate.length() > 255 && entityCandidate.length() > 255) {
+                break;
+            }
+            if (orgCandidate.length() <= 255 && mcpMrnPattern.matcher(orgCandidate).matches()) {
+                candidates.add(orgCandidate);
+            }
+            if (entityCandidate.length() <= 255 && mcpMrnPattern.matcher(entityCandidate).matches()) {
+                candidates.add(entityCandidate);
+            }
+        }
+        return candidates;
     }
 
     public boolean isNotMrnEmpty(String mrn) {

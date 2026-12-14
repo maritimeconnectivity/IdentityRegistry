@@ -26,6 +26,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+
 @Slf4j
 @Service
 public class OrganizationServiceImpl extends BaseServiceImpl<Organization> implements OrganizationService {
@@ -116,5 +121,21 @@ public class OrganizationServiceImpl extends BaseServiceImpl<Organization> imple
     @Override
     public boolean existsByMrn(String mrn) {
         return organizationRepository.existsByMrnIgnoreCase(mrn);
+    }
+
+    @Override
+    public boolean existsApprovedByMrnIn(Collection<String> mrns) {
+        if (mrns == null || mrns.isEmpty()) {
+            return false;
+        }
+        List<String> normalized = mrns.stream()
+                .filter(Objects::nonNull)
+                .map(m -> m.toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        return organizationRepository.existsApprovedByLowercaseMrnIn(normalized);
     }
 }
