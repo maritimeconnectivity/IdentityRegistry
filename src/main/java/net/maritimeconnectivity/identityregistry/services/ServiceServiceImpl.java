@@ -16,8 +16,6 @@
  */
 package net.maritimeconnectivity.identityregistry.services;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import net.maritimeconnectivity.identityregistry.model.database.Organization;
 import net.maritimeconnectivity.identityregistry.model.database.entities.Service;
 import net.maritimeconnectivity.identityregistry.repositories.ServiceRepository;
@@ -27,6 +25,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -177,7 +177,7 @@ public class ServiceServiceImpl extends EntityServiceImpl<Service> implements Se
                 .filter(s -> s.getMrn().split(":", -1).length == mrnSplitLength + 1)
                 .sorted(Comparator.comparing(Service::getCreatedAt))
                 .toList();
-        return directChildren.isEmpty() ? null : directChildren.getFirst();
+        return directChildren.isEmpty() ? null : directChildren.getLast();
     }
 
     @Transactional
