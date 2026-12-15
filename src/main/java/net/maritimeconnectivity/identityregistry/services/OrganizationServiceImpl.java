@@ -16,6 +16,8 @@
  */
 package net.maritimeconnectivity.identityregistry.services;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.extern.slf4j.Slf4j;
 import net.maritimeconnectivity.identityregistry.model.database.Organization;
 import net.maritimeconnectivity.identityregistry.repositories.OrganizationRepository;
@@ -24,11 +26,19 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+
 @Slf4j
 @Service
 public class OrganizationServiceImpl extends BaseServiceImpl<Organization> implements OrganizationService {
 
     private OrganizationRepository organizationRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Autowired
     public void setOrganizationRepository(OrganizationRepository organizationRepository) {
@@ -76,7 +86,10 @@ public class OrganizationServiceImpl extends BaseServiceImpl<Organization> imple
     @Override
     protected Organization filterResult(Organization data) {
         if (data != null && data.hasSensitiveFields() && (!isAuthorized() || !accessControlUtil.hasAccessToOrg(data.getMrn(), "ORG_ADMIN"))) {
-            // If not authorized to see all we clean the object for sensitive data.
+            // Detach before clearing so OSIV never flushes cleared sensitive fields back to the database.
+            if (entityManager != null && entityManager.contains(data)) {
+                entityManager.detach(data);
+            }
             log.debug("Clearing Sensitive Fields");
             data.clearSensitiveFields();
         }
@@ -90,6 +103,9 @@ public class OrganizationServiceImpl extends BaseServiceImpl<Organization> imple
             boolean isAuthorized = isAuthorized();
             for (Organization org : data) {
                 if (!isAuthorized || !accessControlUtil.hasAccessToOrg(org.getMrn(), "ORG_ADMIN")) {
+                    if (entityManager != null && entityManager.contains(org)) {
+                        entityManager.detach(org);
+                    }
                     log.debug("Clearing Sensitive Fields");
                     org.clearSensitiveFields();
                 }
@@ -105,5 +121,21 @@ public class OrganizationServiceImpl extends BaseServiceImpl<Organization> imple
     @Override
     public boolean existsByMrn(String mrn) {
         return organizationRepository.existsByMrnIgnoreCase(mrn);
+    }
+
+    @Override
+    public boolean existsApprovedByMrnIn(Collection<String> mrns) {
+        if (mrns == null || mrns.isEmpty()) {
+            return false;
+        }
+        List<String> normalized = mrns.stream()
+                .filter(Objects::nonNull)
+                .map(m -> m.toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        return organizationRepository.existsApprovedByLowercaseMrnIn(normalized);
     }
 }

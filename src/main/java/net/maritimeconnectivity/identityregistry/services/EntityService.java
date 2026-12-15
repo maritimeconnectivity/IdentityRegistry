@@ -31,5 +31,9 @@ public interface EntityService<T extends EntityModel> extends BaseService<T> {
 
     T getByMrn(String mrn);
 
+    default T getByMrnNoFilter(String mrn) {
+        return getByMrn(mrn);
+    }
+
     boolean existsByMrn(String mrn);
 }

@@ -39,5 +39,15 @@ public interface ServiceRepository extends PagingAndSortingRepository<Service, L
 
     List<Service> findByMrnStartingWithIgnoreCase(String mrn);
 
+    Page<Service> findByIdOrganizationAndMrnIgnoreCaseOrIdOrganizationAndMrnStartingWithIgnoreCase(
+            Long orgId1, String mrn, Long orgId2, String mrnPrefix, Pageable pageable);
+
+    List<Service> findByIdOrganizationAndMrnIgnoreCaseOrIdOrganizationAndMrnStartingWithIgnoreCase(
+            Long orgId1, String mrn, Long orgId2, String mrnPrefix);
+
+    Page<Service> findByMrnIgnoreCaseOrMrnStartingWithIgnoreCase(String mrn, String mrnPrefix, Pageable pageable);
+
+    List<Service> findByMrnIgnoreCaseOrMrnStartingWithIgnoreCase(String mrn, String mrnPrefix);
+
     Service getByMrnIgnoreCaseAndInstanceVersion(String mrn, String version);
 }

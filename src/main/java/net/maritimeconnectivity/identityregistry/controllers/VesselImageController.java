@@ -20,11 +20,14 @@ package net.maritimeconnectivity.identityregistry.controllers;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
 import net.maritimeconnectivity.identityregistry.exception.McpBasicRestException;
+import net.maritimeconnectivity.identityregistry.model.database.Organization;
 import net.maritimeconnectivity.identityregistry.model.database.VesselImage;
 import net.maritimeconnectivity.identityregistry.model.database.entities.Vessel;
+import net.maritimeconnectivity.identityregistry.services.OrganizationService;
 import net.maritimeconnectivity.identityregistry.services.VesselServiceImpl;
 import net.maritimeconnectivity.identityregistry.utils.ImageUtil;
 import net.maritimeconnectivity.identityregistry.utils.MCPIdRegConstants;
+import net.maritimeconnectivity.identityregistry.utils.MrnUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -57,6 +60,26 @@ import java.net.URISyntaxException;
 public class VesselImageController {
 
     private VesselServiceImpl vesselService;
+    private OrganizationService organizationService;
+    private MrnUtil mrnUtil;
+
+    private Vessel resolveOwnedVessel(HttpServletRequest request, String orgMrn, String vesselMrn) throws McpBasicRestException {
+        Organization org = this.organizationService.getOrganizationByMrnNoFilter(orgMrn);
+        if (org == null) {
+            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.ORG_NOT_FOUND, request.getServletPath());
+        }
+        if (!this.mrnUtil.entityMrnCorrespondsToOrgMrn(vesselMrn, org.getMrn())) {
+            throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
+        }
+        Vessel vessel = this.vesselService.getByMrn(vesselMrn);
+        if (vessel == null) {
+            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_NOT_FOUND, request.getServletPath());
+        }
+        if (!vessel.getIdOrganization().equals(org.getId())) {
+            throw new McpBasicRestException(HttpStatus.FORBIDDEN, MCPIdRegConstants.MISSING_RIGHTS, request.getServletPath());
+        }
+        return vessel;
+    }
 
     /**
      * Creates an image for a vessel
@@ -76,27 +99,23 @@ public class VesselImageController {
     )
     @PreAuthorize("hasRole('VESSEL_ADMIN') and @accessControlUtil.hasAccessToOrg(#orgMrn, 'VESSEL_ADMIN')")
     public ResponseEntity<?> createVesselImagePost(HttpServletRequest request, @PathVariable String orgMrn, @PathVariable String vesselMrn, @RequestParam("image") MultipartFile image) throws McpBasicRestException {
-        Vessel vessel = this.vesselService.getByMrn(vesselMrn);
-        if (vessel != null) {
-            if (vessel.getImage() != null) {
-                throw new McpBasicRestException(HttpStatus.CONFLICT, MCPIdRegConstants.VESSEL_IMAGE_ALREADY_EXISTS, request.getServletPath());
-            }
-            HttpHeaders headers = new HttpHeaders();
-            try {
-                this.updateVesselImage(vessel, image.getInputStream());
-                vesselService.save(vessel);
-                String path = request.getRequestURL().toString();
-                headers.setLocation(new URI(path));
-            } catch (IOException | DataIntegrityViolationException e) {
-                log.error("Unable to create vessel image", e);
-                throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.INVALID_IMAGE, request.getServletPath());
-            } catch (URISyntaxException e) {
-                log.error("Could not create Location header", e);
-            }
-            return new ResponseEntity<>(headers, HttpStatus.CREATED);
-        } else {
-            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_NOT_FOUND, request.getServletPath());
+        Vessel vessel = this.resolveOwnedVessel(request, orgMrn, vesselMrn);
+        if (vessel.getImage() != null) {
+            throw new McpBasicRestException(HttpStatus.CONFLICT, MCPIdRegConstants.VESSEL_IMAGE_ALREADY_EXISTS, request.getServletPath());
         }
+        HttpHeaders headers = new HttpHeaders();
+        try {
+            this.updateVesselImage(vessel, image.getInputStream());
+            vesselService.save(vessel);
+            String path = request.getRequestURL().toString();
+            headers.setLocation(new URI(path));
+        } catch (IOException | DataIntegrityViolationException e) {
+            log.error("Unable to create vessel image", e);
+            throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.INVALID_IMAGE, request.getServletPath());
+        } catch (URISyntaxException e) {
+            log.error("Could not create Location header", e);
+        }
+        return new ResponseEntity<>(headers, HttpStatus.CREATED);
     }
 
     /**
@@ -117,19 +136,15 @@ public class VesselImageController {
     )
     @PreAuthorize("hasRole('VESSEL_ADMIN') and @accessControlUtil.hasAccessToOrg(#orgMrn, 'VESSEL_ADMIN')")
     public ResponseEntity<?> updateVesselImagePut(HttpServletRequest request, @PathVariable String orgMrn, @PathVariable String vesselMrn, @RequestBody byte[] image) throws McpBasicRestException {
-        Vessel vessel = this.vesselService.getByMrn(vesselMrn);
-        if (vessel != null) {
-            try {
-                ByteArrayInputStream inputImage = new ByteArrayInputStream(image);
-                this.updateVesselImage(vessel, inputImage);
-                vesselService.save(vessel);
-                return new ResponseEntity<>(HttpStatus.CREATED);
-            } catch (IOException e) {
-                log.error("Unable to create vessel image", e);
-                throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.INVALID_IMAGE, request.getServletPath());
-            }
-        } else {
-            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_NOT_FOUND, request.getServletPath());
+        Vessel vessel = this.resolveOwnedVessel(request, orgMrn, vesselMrn);
+        try {
+            ByteArrayInputStream inputImage = new ByteArrayInputStream(image);
+            this.updateVesselImage(vessel, inputImage);
+            vesselService.save(vessel);
+            return new ResponseEntity<>(HttpStatus.CREATED);
+        } catch (IOException e) {
+            log.error("Unable to create vessel image", e);
+            throw new McpBasicRestException(HttpStatus.BAD_REQUEST, MCPIdRegConstants.INVALID_IMAGE, request.getServletPath());
         }
     }
 
@@ -151,16 +166,12 @@ public class VesselImageController {
     )
     @PreAuthorize("@accessControlUtil.hasAccessToOrg(#orgMrn, null)")
     public ResponseEntity<?> getVesselImage(HttpServletRequest request, @PathVariable String orgMrn, @PathVariable String vesselMrn) throws McpBasicRestException {
-        Vessel vessel = this.vesselService.getByMrn(vesselMrn);
-        if (vessel != null) {
-            if (vessel.getImage() != null) {
-                byte[] image = vessel.getImage().getImage();
-                return new ResponseEntity<>(image, HttpStatus.OK);
-            } else {
-                throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_IMAGE_NOT_FOUND, request.getServletPath());
-            }
+        Vessel vessel = this.resolveOwnedVessel(request, orgMrn, vesselMrn);
+        if (vessel.getImage() != null) {
+            byte[] image = vessel.getImage().getImage();
+            return new ResponseEntity<>(image, HttpStatus.OK);
         } else {
-            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_NOT_FOUND, request.getServletPath());
+            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_IMAGE_NOT_FOUND, request.getServletPath());
         }
     }
 
@@ -180,16 +191,12 @@ public class VesselImageController {
     )
     @PreAuthorize("hasRole('VESSEL_ADMIN') and @accessControlUtil.hasAccessToOrg(#orgMrn, 'VESSEL_ADMIN')")
     public ResponseEntity<?> deleteVesselImage(HttpServletRequest request, @PathVariable String orgMrn, @PathVariable String vesselMrn) throws McpBasicRestException {
-        Vessel vessel = this.vesselService.getByMrn(vesselMrn);
-        if (vessel != null) {
-            if (vessel.getImage() != null) {
-                vessel.setImage(null);
-                this.vesselService.save(vessel);
-            }
-            return new ResponseEntity<>(HttpStatus.OK);
-        } else {
-            throw new McpBasicRestException(HttpStatus.NOT_FOUND, MCPIdRegConstants.VESSEL_NOT_FOUND, request.getServletPath());
+        Vessel vessel = this.resolveOwnedVessel(request, orgMrn, vesselMrn);
+        if (vessel.getImage() != null) {
+            vessel.setImage(null);
+            this.vesselService.save(vessel);
         }
+        return new ResponseEntity<>(HttpStatus.OK);
     }
 
     private void updateVesselImage(Vessel vessel, InputStream imageInputStream) throws IOException {
@@ -208,5 +215,15 @@ public class VesselImageController {
     @Autowired
     public void setVesselService(VesselServiceImpl vesselService) {
         this.vesselService = vesselService;
+    }
+
+    @Autowired
+    public void setOrganizationService(OrganizationService organizationService) {
+        this.organizationService = organizationService;
+    }
+
+    @Autowired
+    public void setMrnUtil(MrnUtil mrnUtil) {
+        this.mrnUtil = mrnUtil;
     }
 }

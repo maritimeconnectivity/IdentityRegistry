@@ -19,9 +19,12 @@ package net.maritimeconnectivity.identityregistry.repositories;
 import net.maritimeconnectivity.identityregistry.model.database.Organization;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.Optional;
 
 public interface OrganizationRepository extends PagingAndSortingRepository<Organization, Long>, CrudRepository<Organization, Long> {
@@ -36,4 +39,7 @@ public interface OrganizationRepository extends PagingAndSortingRepository<Organ
     Page<Organization> findByApprovedTrue(Pageable pageable);
 
     boolean existsByMrnIgnoreCase(String mrn);
+
+    @Query("SELECT CASE WHEN COUNT(o) > 0 THEN true ELSE false END FROM Organization o WHERE o.approved = true AND LOWER(o.mrn) IN :mrns")
+    boolean existsApprovedByLowercaseMrnIn(@Param("mrns") Collection<String> lowercaseMrns);
 }

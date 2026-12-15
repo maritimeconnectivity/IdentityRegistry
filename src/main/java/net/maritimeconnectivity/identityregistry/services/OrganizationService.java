@@ -20,6 +20,8 @@ import net.maritimeconnectivity.identityregistry.model.database.Organization;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.Collection;
+
 public interface OrganizationService extends BaseService<Organization> {
     Organization getOrganizationByMrn(String mrn);
 
@@ -38,4 +40,6 @@ public interface OrganizationService extends BaseService<Organization> {
     Page<Organization> listAllPage(Pageable pageable);
 
     boolean existsByMrn(String mrn);
+
+    boolean existsApprovedByMrnIn(Collection<String> mrns);
 }
